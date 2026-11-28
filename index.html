@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f7f7f4" />
+  <title>TimeFlow — Live Time &amp; Countdown Dashboard</title>
+  <meta name="description" content="A precise, real-time dashboard for local time and countdowns to midnight, year end, the next decade and the next century." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..800&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%236366f1'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M16 11v5l3 2' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
+          },
+          colors: {
+            canvas: '#f7f7f4',
+            surface: '#ffffff',
+            ink: '#16161a',
+            soft: '#5f5f6b',
+            muted: '#8e8e99',
+            line: '#e8e7e2'
+          }
+        }
+      }
+    };
+  </script>
+
+  <script>
+    /* Apply the saved (or system) theme before first paint. */
+    (function () {
+      var theme = 'light';
+      try {
+        var saved = window.localStorage.getItem('timeflow:theme');
+        theme = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch (err) {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', theme);
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'dark' ? '#0d0e12' : '#f7f7f4');
+    })();
+  </script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body class="min-h-full font-sans antialiased">
+  <a class="skip-link" href="#main">Skip to clock</a>
+
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="12" cy="12" r="8.4" />
+            <path d="M12 7.6V12l3 1.9" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">TimeFlow</span>
+          <span class="brand-sub">Time &amp; countdown dashboard</span>
+        </span>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="pill" id="tz-pill">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="header-tz">Detecting zone…</span>
+        </span>
+
+        <div class="segmented" role="group" aria-label="Clock format">
+          <button type="button" class="segmented-btn" data-format="12" aria-pressed="false">12H</button>
+          <button type="button" class="segmented-btn is-active" data-format="24" aria-pressed="true">24H</button>
+        </div>
+
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch to dark theme" aria-pressed="false" title="Switch to dark theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="stack" id="main" tabindex="-1">
+      <!-- ============ LIVE CLOCK ============ -->
+      <section class="card card-hero" aria-labelledby="clock-heading">
+        <div class="hero-inner">
+          <div class="hero-main">
+            <p class="eyebrow eyebrow-live">
+              <span class="live-dot" aria-hidden="true"></span>
+              Local time
+            </p>
+
+            <h1 class="clock" id="clock-heading">
+              <span id="clock-hm">--:--</span><span class="clock-sec" id="clock-sec">:--</span><span class="clock-ms" id="clock-ms">.000</span><span class="clock-period" id="clock-period" hidden>AM</span>
+            </h1>
+
+            <time class="hero-date" id="clock-date">—</time>
+
+            <dl class="hero-meta">
+              <div class="hero-meta-item">
+                <dt>Time zone</dt>
+                <dd id="meta-tz">—</dd>
+              </div>
+              <div class="hero-meta-item">
+                <dt>UTC offset</dt>
+                <dd id="meta-offset">—</dd>
+              </div>
+              <div class="hero-meta-item">
+                <dt>Week</dt>
+                <dd id="meta-week">—</dd>
+              </div>
+            </dl>
+
+            <div class="sun-strip" id="sun-strip" title="Enable location to see local sunrise and sunset">
+              <div class="sun-item">
+                <span class="sun-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 19h18" />
+                    <path d="M7 19a5 5 0 0 1 10 0" />
+                    <path d="M12 3v4" />
+                    <path d="M9.4 5.4 12 3l2.6 2.4" />
+                  </svg>
+                </span>
+                <span class="sun-copy">
+                  <span class="sun-label">Sunrise</span>
+                  <span class="sun-time" id="sunrise-time">—</span>
+                </span>
+              </div>
+
+              <div class="sun-item">
+                <span class="sun-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 19h18" />
+                    <path d="M7 19a5 5 0 0 1 10 0" />
+                    <path d="M12 7V3" />
+                    <path d="M9.4 4.6 12 7l2.6-2.4" />
+                  </svg>
+                </span>
+                <span class="sun-copy">
+                  <span class="sun-label">Sunset</span>
+                  <span class="sun-time" id="sunset-time">—</span>
+                </span>
+              </div>
+
+              <button type="button" class="sun-locate" id="sun-locate">Use location</button>
+            </div>
+          </div>
+
+          <div class="hero-aside">
+            <div class="day-ring-wrap">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <defs>
+                  <linearGradient id="ring-gradient" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#6366f1" />
+                    <stop offset="100%" stop-color="#a855f7" />
+                  </linearGradient>
+                </defs>
+                <circle class="ring-track" cx="60" cy="60" r="52" />
+                <circle class="ring-progress" id="day-ring" cx="60" cy="60" r="52"
+                        stroke="url(#ring-gradient)" stroke-dasharray="326.726" stroke-dashoffset="326.726"
+                        transform="rotate(-90 60 60)" />
+              </svg>
+              <div class="ring-center">
+                <span class="ring-value" id="day-percent">0%</span>
+                <span class="ring-caption">of day</span>
+              </div>
+            </div>
+            <p class="ring-foot" id="day-count">Day 1 of 365</p>
+            <p class="session-line" title="Time since this page was opened">
+              <span class="session-label">On site</span>
+              <span class="session-time" id="session-time">00:00:00</span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ DAILY COUNTDOWN ============ -->
+      <section class="card card-daily" data-card="daily" aria-labelledby="daily-title">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Daily</p>
+            <h2 class="card-title" id="daily-title">Until midnight</h2>
+          </div>
+          <span class="chip" data-role="chip" data-dynamic="true">—</span>
+        </div>
+
+        <div class="duration duration-lg">
+          <span class="dur"><span class="dur-value" data-part="hours">00</span><span class="dur-unit">hrs</span></span>
+          <span class="dur"><span class="dur-value" data-part="minutes">00</span><span class="dur-unit">min</span></span>
+          <span class="dur"><span class="dur-value" data-part="seconds">00</span><span class="dur-unit">sec</span></span>
+          <span class="dur dur-ms"><span class="dur-value" data-part="ms">000</span><span class="dur-unit">ms</span></span>
+        </div>
+
+        <div class="progress"><span data-role="bar"></span></div>
+        <p class="card-foot" data-role="meta">—</p>
+      </section>
+
+      <!-- ============ LONG RANGE ============ -->
+      <section class="section" aria-labelledby="longrange-title">
+        <div class="section-head">
+          <h2 class="section-title" id="longrange-title">Long range</h2>
+          <p class="section-note">Calendar boundaries</p>
+        </div>
+
+        <div class="grid gap-4 md:grid-cols-3">
+          <article class="card" data-card="year" aria-labelledby="year-title">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Year</p>
+                <h3 class="card-title" id="year-title">Year end</h3>
+              </div>
+              <span class="chip" data-role="chip" data-dynamic="true">—</span>
+            </div>
+
+            <div class="duration duration-md">
+              <span class="dur"><span class="dur-value" data-part="years">00</span><span class="dur-unit">y</span></span>
+              <span class="dur"><span class="dur-value" data-part="months">00</span><span class="dur-unit">mo</span></span>
+              <span class="dur"><span class="dur-value" data-part="days">00</span><span class="dur-unit">d</span></span>
+            </div>
+            <div class="duration duration-sub">
+              <span class="dur"><span class="dur-value" data-part="hours">00</span><span class="dur-unit">h</span></span>
+              <span class="dur"><span class="dur-value" data-part="minutes">00</span><span class="dur-unit">m</span></span>
+              <span class="dur"><span class="dur-value" data-part="seconds">00</span><span class="dur-unit">s</span></span>
+              <span class="dur dur-ms"><span class="dur-value" data-part="ms">000</span><span class="dur-unit">ms</span></span>
+            </div>
+
+            <div class="progress"><span data-role="bar"></span></div>
+            <p class="card-foot" data-role="meta">—</p>
+          </article>
+
+          <article class="card" data-card="decade" aria-labelledby="decade-title">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Decade</p>
+                <h3 class="card-title" id="decade-title">Decade end</h3>
+              </div>
+              <span class="chip" data-role="chip" data-dynamic="true">—</span>
+            </div>
+
+            <div class="duration duration-md">
+              <span class="dur"><span class="dur-value" data-part="years">00</span><span class="dur-unit">y</span></span>
+              <span class="dur"><span class="dur-value" data-part="months">00</span><span class="dur-unit">mo</span></span>
+              <span class="dur"><span class="dur-value" data-part="days">00</span><span class="dur-unit">d</span></span>
+            </div>
+            <div class="duration duration-sub">
+              <span class="dur"><span class="dur-value" data-part="hours">00</span><span class="dur-unit">h</span></span>
+              <span class="dur"><span class="dur-value" data-part="minutes">00</span><span class="dur-unit">m</span></span>
+              <span class="dur"><span class="dur-value" data-part="seconds">00</span><span class="dur-unit">s</span></span>
+              <span class="dur dur-ms"><span class="dur-value" data-part="ms">000</span><span class="dur-unit">ms</span></span>
+            </div>
+
+            <div class="progress"><span data-role="bar"></span></div>
+            <p class="card-foot" data-role="meta">—</p>
+          </article>
+
+          <article class="card" data-card="century" aria-labelledby="century-title">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Century</p>
+                <h3 class="card-title" id="century-title">To <span data-role="target">2100</span></h3>
+              </div>
+              <span class="chip">Boundary</span>
+            </div>
+
+            <div class="duration duration-md">
+              <span class="dur"><span class="dur-value" data-part="years">00</span><span class="dur-unit">y</span></span>
+              <span class="dur"><span class="dur-value" data-part="months">00</span><span class="dur-unit">mo</span></span>
+              <span class="dur"><span class="dur-value" data-part="days">00</span><span class="dur-unit">d</span></span>
+            </div>
+            <div class="duration duration-sub">
+              <span class="dur"><span class="dur-value" data-part="hours">00</span><span class="dur-unit">h</span></span>
+              <span class="dur"><span class="dur-value" data-part="minutes">00</span><span class="dur-unit">m</span></span>
+              <span class="dur"><span class="dur-value" data-part="seconds">00</span><span class="dur-unit">s</span></span>
+              <span class="dur dur-ms"><span class="dur-value" data-part="ms">000</span><span class="dur-unit">ms</span></span>
+            </div>
+
+            <div class="progress"><span data-role="bar"></span></div>
+            <p class="card-foot" data-role="meta">—</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- ============ SMALLER UNITS ============ -->
+      <section class="section" aria-labelledby="units-title">
+        <div class="section-head">
+          <h2 class="section-title" id="units-title">Smaller units</h2>
+          <p class="section-note">Rolling windows</p>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <article class="card card-sm" data-card="month" aria-labelledby="month-title">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Month</p>
+                <h3 class="card-title card-title-sm" id="month-title">Time left in month</h3>
+              </div>
+              <span class="chip chip-sm" data-role="chip" data-dynamic="true">—</span>
+            </div>
+            <div class="duration duration-sm">
+              <span class="dur"><span class="dur-value" data-part="days">00</span><span class="dur-unit">d</span></span>
+              <span class="dur"><span class="dur-value" data-part="hours">00</span><span class="dur-unit">h</span></span>
+              <span class="dur"><span class="dur-value" data-part="minutes">00</span><span class="dur-unit">m</span></span>
+              <span class="dur"><span class="dur-value" data-part="seconds">00</span><span class="dur-unit">s</span></span>
+            </div>
+            <div class="progress progress-sm"><span data-role="bar"></span></div>
+          </article>
+
+          <article class="card card-sm" data-card="week" aria-labelledby="week-title">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Week</p>
+                <h3 class="card-title card-title-sm" id="week-title">Time left in week</h3>
+              </div>
+              <span class="chip chip-sm" data-role="chip" data-dynamic="true">—</span>
+            </div>
+            <div class="duration duration-sm">
+              <span class="dur"><span class="dur-value" data-part="days">00</span><span class="dur-unit">d</span></span>
+              <span class="dur"><span class="dur-value" data-part="hours">00</span><span class="dur-unit">h</span></span>
+              <span class="dur"><span class="dur-value" data-part="minutes">00</span><span class="dur-unit">m</span></span>
+              <span class="dur"><span class="dur-value" data-part="seconds">00</span><span class="dur-unit">s</span></span>
+            </div>
+            <div class="progress progress-sm"><span data-role="bar"></span></div>
+          </article>
+
+          <article class="card card-sm" data-card="today" aria-labelledby="today-title">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Today</p>
+                <h3 class="card-title card-title-sm" id="today-title">Hours left today</h3>
+              </div>
+              <span class="chip chip-sm" data-role="chip" data-dynamic="true">—</span>
+            </div>
+            <div class="duration duration-sm">
+              <span class="dur"><span class="dur-value" data-part="hours">00</span><span class="dur-unit">h</span></span>
+              <span class="dur"><span class="dur-value" data-part="minutes">00</span><span class="dur-unit">m</span></span>
+              <span class="dur"><span class="dur-value" data-part="seconds">00</span><span class="dur-unit">s</span></span>
+            </div>
+            <div class="progress progress-sm"><span data-role="bar"></span></div>
+          </article>
+
+          <article class="card card-sm" data-card="hour" aria-labelledby="hour-title">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Hour</p>
+                <h3 class="card-title card-title-sm" id="hour-title">Minutes left in hour</h3>
+              </div>
+              <span class="chip chip-sm" data-role="chip" data-dynamic="true">—</span>
+            </div>
+            <div class="duration duration-sm">
+              <span class="dur"><span class="dur-value" data-part="minutes">00</span><span class="dur-unit">m</span></span>
+              <span class="dur"><span class="dur-value" data-part="seconds">00</span><span class="dur-unit">s</span></span>
+            </div>
+            <div class="progress progress-sm"><span data-role="bar"></span></div>
+          </article>
+
+          <article class="card card-sm" data-card="minute" aria-labelledby="minute-title">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Minute</p>
+                <h3 class="card-title card-title-sm" id="minute-title">Seconds left in minute</h3>
+              </div>
+              <span class="chip chip-sm" data-role="chip" data-dynamic="true">—</span>
+            </div>
+            <div class="duration duration-sm">
+              <span class="dur"><span class="dur-value" data-part="seconds">00</span><span class="dur-unit">s</span></span>
+              <span class="dur dur-ms"><span class="dur-value" data-part="ms">000</span><span class="dur-unit">ms</span></span>
+            </div>
+            <div class="progress progress-sm"><span data-role="bar"></span></div>
+          </article>
+
+          <article class="card card-sm" data-card="second" aria-labelledby="second-title">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Second</p>
+                <h3 class="card-title card-title-sm" id="second-title">Milliseconds left</h3>
+              </div>
+              <span class="chip chip-sm" data-role="chip" data-dynamic="true">—</span>
+            </div>
+            <div class="ms-readout">
+              <span class="ms-value" data-part="ms">000</span>
+              <span class="ms-unit">ms</span>
+            </div>
+            <div class="progress progress-sm"><span data-role="bar"></span></div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p class="footer-brand">TimeFlow</p>
+      <p class="footer-meta">
+        <span id="footer-tz">—</span>
+        <span class="footer-dot" aria-hidden="true">·</span>
+        <span id="footer-date">—</span>
+      </p>
+    </footer>
+  </div>
+
+  <noscript>
+    <p class="noscript">TimeFlow needs JavaScript to read your device clock and run the live countdowns.</p>
+  </noscript>
+
+  <script src="script.js"></script>
+</body>
+</html>
